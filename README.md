@@ -45,11 +45,41 @@ With MongoDB Atlas (free tier):
 - Copy the URI from **Connect → Drivers**. If the password contains special characters such as `@ : / ? #`, URL-encode them.
 - Under **Network Access**, allow your current IP. A deployed app (e.g. Vercel) has changing IPs, so it needs `0.0.0.0/0`, with a strong database password.
 
-Collections are created automatically on first use: `users`, `sessions`, `conversations`, `messages`, plus `files.*` (GridFS) for audio.
+Collections are created automatically on first use: `users`, `sessions`, `conversations`, `messages`, `settings`, `rate_limits`, plus `files.*` (GridFS) for audio.
+
+## Admins and the Settings page
+
+Admins see a ⚙ button next to their name in the sidebar. The Settings page lets them, with **no redeploy**:
+
+- **Add, edit, test or disable providers** (Groq, LM Studio, Ollama, or any OpenAI-compatible server). "Test connection" lists the models a server offers before you save it. New providers appear in everyone's model picker within about two minutes, or immediately after a refresh.
+- **Turn sign-ups off.** Existing users can still log in, and emails in `ADMIN_EMAILS` can still register.
+
+API keys entered in Settings are encrypted (AES-256-GCM) before they're stored and are never sent back to the browser; the page only shows a hint like `gsk_••••3f2a`. Providers set with environment variables are shown read-only.
+
+Who is an admin: the **first account** created in a database, plus any email in `ADMIN_EMAILS`.
+
+```env
+ADMIN_EMAILS=you@example.com                # comma-separated
+ENCRYPTION_KEY=<32+ random characters>      # needed to save API keys in Settings; keep it stable
+```
+
+Generate a key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. If `ENCRYPTION_KEY` changes, keys saved in Settings can't be decrypted and must be re-entered (the app says so).
+
+## Rate limits
+
+Counters live in MongoDB, so limits hold across all server instances. Admins are exempt from the per-user limits. A blocked request gets HTTP 429 with a `Retry-After` header, and the UI shows a message such as "Too many chat requests. Try again in 56 seconds."
+
+| What | Default limit | Env var to change it |
+|---|---|---|
+| Chat messages | 20 / minute, 500 / day per user | `CHAT_LIMIT_PER_MINUTE`, `CHAT_LIMIT_PER_DAY` |
+| Voice / audio transcription | 10 / minute, 200 / day per user | `TRANSCRIBE_LIMIT_PER_MINUTE`, `TRANSCRIBE_LIMIT_PER_DAY` |
+| Audio uploads | 30 / minute, 500 / day per user | |
+| Sign-ups | 5 / hour per IP address | `SIGNUP_LIMIT_PER_HOUR` |
+| Login attempts | 10 / 15 min per account, 30 / 15 min per IP | |
 
 ## Configuring providers
 
-Every provider is an OpenAI-compatible server, so each one is just a few environment variables in `.env.local`. A provider appears in the app only when its variables are set.
+Providers can be added on the Settings page (above) or with environment variables in `.env.local`. Every provider is an OpenAI-compatible server, so each one is just a few variables. A provider appears in the app only when its variables are set.
 
 ### Groq
 
@@ -133,15 +163,16 @@ Next.js route handlers (every route except signup/login requires a session)
 - **Only logged-in users can chat**, so strangers can't spend your Groq quota or use your LM Studio machine.
 - **Passwords** are hashed with scrypt (Node's built-in crypto). **Sessions** are random tokens in an `httpOnly` cookie; the database stores only their SHA-256 hash and deletes them automatically after 30 days.
 - **Isolation:** every database query includes the user's id, so one account can't read, change or delete another's chats or files (requests for someone else's data get a 404).
-- **LM Studio models:** only models currently loaded in LM Studio are listed. Set `LMSTUDIO_SHOW_UNLOADED=1` to also list downloaded ones; picking one makes LM Studio load it, so the first reply is slow.
-- **Adding a provider** means adding one entry in `lib/server/providers.ts` (any OpenAI-compatible server: OpenRouter, vLLM, llama.cpp, …).
+- **LM Studio models:** only models currently loaded in LM Studio are listed. Set `LMSTUDIO_SHOW_UNLOADED=1` (or tick the box in Settings) to also list downloaded ones; picking one makes LM Studio load it, so the first reply is slow. The model list refreshes on its own every two minutes and when you return to the tab.
+- **Adding a provider:** use the Settings page, which works with any OpenAI-compatible server (OpenRouter, vLLM, llama.cpp, …). The code lives in `lib/server/providers.ts`.
 
 ## Deploying
 
 Deploy to Vercel (or any Node host) and set the same environment variables in the project settings.
 
 - A deployed app can only reach providers with a public URL. `localhost` means the server itself, so LM Studio or Ollama need a tunnel URL.
-- Anyone can sign up, so a public deploy still lets strangers create accounts and chat. Add rate limiting or turn off sign-up before sharing a public link (planned).
+- Set `MONGODB_URI`, `ENCRYPTION_KEY` (the same value as locally, or keys saved in Settings stop working) and `ADMIN_EMAILS` in the project's environment variables. Everything else can be managed from the Settings page.
+- For a public link, consider turning sign-ups off in Settings; rate limits are on by default.
 - Vercel limits request bodies to 4.5 MB, so audio uploads above that size fail there (the app itself allows 25 MB, Groq's limit).
 
 ## Roadmap
@@ -151,5 +182,4 @@ Deploy to Vercel (or any Node host) and set the same environment variables in th
 - [ ] OCR for scanned PDFs
 - [ ] Edit and resend a message
 - [ ] Export / import chats as JSON
-- [ ] Rate limiting for login and chat, and an option to disable sign-up
 - [ ] Temperature and other per-chat settings

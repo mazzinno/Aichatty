@@ -1,7 +1,8 @@
 // POST /api/chat — proxy a streamed chat completion to the chosen provider.
 // Responds with NDJSON: one StreamEvent per line.
 
-import { withUser } from "@/lib/server/auth";
+import { limitUser, withUser } from "@/lib/server/auth";
+import { LIMITS } from "@/lib/server/ratelimit";
 import { getProvider } from "@/lib/server/providers";
 import { streamCompletion, UpstreamError } from "@/lib/server/upstream";
 import * as v from "@/lib/server/validate";
@@ -10,7 +11,7 @@ import type { StreamEvent } from "@/lib/types";
 async function parse(req: Request) {
   const body = await v.readJson(req);
   const providerId = v.str(body.provider, "provider");
-  const provider = getProvider(providerId);
+  const provider = await getProvider(providerId);
   if (!provider) throw new v.BadRequest(`Unknown or disabled provider "${providerId}"`);
   return {
     provider,
@@ -67,5 +68,8 @@ async function handle(req: Request) {
 
 /** Requires a logged-in user: the app's API keys must not be usable by anyone on the internet. */
 export async function POST(req: Request) {
-  return withUser(req, () => handle(req));
+  return withUser(req, async (user) => {
+    await limitUser(user, "chat", LIMITS.chatPerMinute(), LIMITS.chatPerDay());
+    return handle(req);
+  });
 }

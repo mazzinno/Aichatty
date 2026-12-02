@@ -11,6 +11,42 @@ export interface UserDoc {
   name: string;
   passwordHash: string;
   createdAt: Date;
+  /** Admins can open Settings. Emails in ADMIN_EMAILS are admins regardless. */
+  role?: "admin" | "user";
+}
+
+export type { ProviderType } from "@/lib/types";
+import type { ProviderType } from "@/lib/types";
+
+/** A provider connection added from the Settings page (not from env vars). */
+export interface ProviderConfig {
+  id: string;
+  name: string;
+  type: ProviderType;
+  baseURL: string;
+  /** AES-GCM encrypted API key (see crypto.ts). */
+  apiKeyEnc?: string;
+  /** Masked key for display, e.g. "gsk_••••3f2a". */
+  keyHint?: string;
+  enabled: boolean;
+  defaultModel?: string;
+  /** LM Studio: also list downloaded-but-unloaded models. */
+  showUnloaded?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** App-wide settings, a single document with _id "app". */
+export interface SettingsDoc {
+  _id: "app";
+  allowSignups: boolean;
+  providers: ProviderConfig[];
+}
+
+export interface RateLimitDoc {
+  _id: string;
+  count: number;
+  expiresAt: Date;
 }
 
 export interface SessionDoc {
@@ -44,6 +80,8 @@ async function ensureIndexes(db: Db) {
     db.collection<SessionDoc>("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection<ConversationDoc>("conversations").createIndex({ userId: 1, updatedAt: -1 }),
     db.collection<MessageDoc>("messages").createIndex({ conversationId: 1, createdAt: 1 }),
+    // Rate-limit counters expire on their own.
+    db.collection<RateLimitDoc>("rate_limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }
 
@@ -71,6 +109,8 @@ export async function collections() {
     sessions: db.collection<SessionDoc>("sessions"),
     conversations: db.collection<ConversationDoc>("conversations"),
     messages: db.collection<MessageDoc>("messages"),
+    settings: db.collection<SettingsDoc>("settings"),
+    rateLimits: db.collection<RateLimitDoc>("rate_limits"),
     /** Audio recordings (can exceed MongoDB's 16 MB document limit). */
     files: new GridFSBucket(db, { bucketName: "files" }),
   };

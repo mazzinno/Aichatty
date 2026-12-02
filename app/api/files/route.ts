@@ -3,7 +3,7 @@
 
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { withUser } from "@/lib/server/auth";
+import { limitUser, withUser } from "@/lib/server/auth";
 import { collections } from "@/lib/server/mongo";
 import { BadRequest } from "@/lib/server/validate";
 
@@ -11,6 +11,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 
 export async function POST(req: Request) {
   return withUser(req, async (user) => {
+    await limitUser(user, "upload", 30, 500);
     let file: FormDataEntryValue | null;
     try {
       file = (await req.formData()).get("file");

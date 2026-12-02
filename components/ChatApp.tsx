@@ -18,6 +18,7 @@ import { MessageBubble } from "./MessageBubble";
 import { Composer, type ComposerHandle } from "./Composer";
 import { type ModelChoice } from "./ModelPicker";
 import { Logo } from "./Logo";
+import { SettingsPanel } from "./SettingsPanel";
 import { useChatEngine } from "@/hooks/useChatEngine";
 import {
   addMessage,
@@ -131,6 +132,7 @@ export function ChatApp({ user }: { user: User }) {
   const [dragging, setDragging] = useState(false);
   /** Conversation we're saving a message into, before the engine takes over. */
   const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
   const composerRef = useRef<ComposerHandle>(null);
   const engine = useChatEngine();
 
@@ -143,6 +145,7 @@ export function ChatApp({ user }: { user: User }) {
       }))
       .then(({ providers: list, transcription }) => {
         if (cancelled) return;
+        lastProviderLoad.current = Date.now();
         setProviders(list);
         setCanTranscribe(transcription);
         setDraftChoice((prev) => (prev && isAvailable(list, prev) ? prev : pickDefault(list)));
@@ -151,6 +154,27 @@ export function ChatApp({ user }: { user: User }) {
       cancelled = true;
     };
   }, [refreshKey]);
+
+  // Keep the model list current without a page reload (e.g. a model newly
+  // loaded in LM Studio): re-check every 2 minutes while the tab is visible,
+  // and when the user comes back to the tab. Done quietly, with no spinner.
+  const lastProviderLoad = useRef(0);
+  useEffect(() => {
+    const refreshIfStale = (maxAgeMs: number) => {
+      if (document.visibilityState === "visible" && Date.now() - lastProviderLoad.current > maxAgeMs) {
+        setRefreshKey((k) => k + 1);
+      }
+    };
+    const interval = setInterval(() => refreshIfStale(110_000), 120_000);
+    const onVisible = () => refreshIfStale(30_000);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, []);
 
   const { data: conversations } = useConversations();
   const conversation = activeId ? conversations?.find((c) => c.id === activeId) : undefined;
@@ -305,6 +329,10 @@ export function ChatApp({ user }: { user: User }) {
         onClose={() => setSidebarOpen(false)}
         collapsed={sidebarCollapsed}
         onCollapse={() => toggleSidebar(true)}
+        onOpenSettings={() => {
+          setShowSettings(true);
+          setSidebarOpen(false);
+        }}
       />
 
       <main
@@ -458,6 +486,8 @@ export function ChatApp({ user }: { user: User }) {
           </>
         )}
       </main>
+
+      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} onChanged={() => setRefreshKey((k) => k + 1)} />}
     </div>
   );
 }

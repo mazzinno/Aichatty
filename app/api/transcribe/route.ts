@@ -1,7 +1,8 @@
 // POST /api/transcribe — multipart form with an audio `file`; returns { text }.
 // Forwards to Groq Whisper or another Whisper-compatible server (see getTranscriber).
 
-import { withUser } from "@/lib/server/auth";
+import { limitUser, withUser } from "@/lib/server/auth";
+import { LIMITS } from "@/lib/server/ratelimit";
 import { getTranscriber } from "@/lib/server/providers";
 import { transcribe, UpstreamError } from "@/lib/server/upstream";
 
@@ -9,7 +10,7 @@ import { transcribe, UpstreamError } from "@/lib/server/upstream";
 const MAX_BYTES = 25 * 1024 * 1024;
 
 async function handle(req: Request) {
-  const stt = getTranscriber();
+  const stt = await getTranscriber();
   if (!stt) {
     return Response.json(
       { error: "Speech-to-text isn't configured. Set GROQ_API_KEY (or STT_BASE_URL) in .env.local." },
@@ -41,5 +42,8 @@ async function handle(req: Request) {
 
 /** Requires a logged-in user: the app's API keys must not be usable by anyone on the internet. */
 export async function POST(req: Request) {
-  return withUser(req, () => handle(req));
+  return withUser(req, async (user) => {
+    await limitUser(user, "transcription", LIMITS.transcribePerMinute(), LIMITS.transcribePerDay());
+    return handle(req);
+  });
 }

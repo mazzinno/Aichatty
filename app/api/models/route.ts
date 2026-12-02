@@ -11,7 +11,7 @@ async function handle() {
   await connection(); // always run at request time; provider status is live
 
   const providers: ProviderStatus[] = await Promise.all(
-    getProviders().map(async (p) => {
+    (await getProviders()).map(async (p) => {
       try {
         const models = await listModels(p);
         const defaultModel = p.defaultModels.find((d) => models.some((m) => m.id === d));
@@ -22,7 +22,7 @@ async function handle() {
     }),
   );
 
-  const body: ModelsResponse = { providers, transcription: getTranscriber() !== null };
+  const body: ModelsResponse = { providers, transcription: (await getTranscriber()) !== null };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
 

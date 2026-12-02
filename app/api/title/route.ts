@@ -1,7 +1,8 @@
 // POST /api/title — ask the conversation's model for a short title.
 // The client falls back to the first words of the message if this fails.
 
-import { withUser } from "@/lib/server/auth";
+import { limitUser, withUser } from "@/lib/server/auth";
+
 import { getProvider } from "@/lib/server/providers";
 import { complete } from "@/lib/server/upstream";
 import * as v from "@/lib/server/validate";
@@ -22,7 +23,7 @@ function cleanTitle(raw: string): string | null {
 async function parse(req: Request) {
   const body = await v.readJson(req);
   const providerId = v.str(body.provider, "provider");
-  const provider = getProvider(providerId);
+  const provider = await getProvider(providerId);
   if (!provider) throw new v.BadRequest(`Unknown or disabled provider "${providerId}"`);
   return {
     provider,
@@ -62,5 +63,8 @@ async function handle(req: Request) {
 
 /** Requires a logged-in user: the app's API keys must not be usable by anyone on the internet. */
 export async function POST(req: Request) {
-  return withUser(req, () => handle(req));
+  return withUser(req, async (user) => {
+    await limitUser(user, "title", 30, 1000);
+    return handle(req);
+  });
 }

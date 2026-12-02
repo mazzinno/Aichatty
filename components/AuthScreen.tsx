@@ -2,10 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
-import { login, signup } from "@/lib/client/store";
+import { login, signup, useAuthConfig } from "@/lib/client/store";
 import { Logo } from "./Logo";
 
 export function AuthScreen() {
+  // Hide "Sign up" when an admin has closed sign-ups (the server enforces it too).
+  const signupsOpen = useAuthConfig().data?.allowSignups !== false;
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -92,19 +94,23 @@ export function AuthScreen() {
           </button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-muted">
-          {mode === "login" ? "No account yet? " : "Already have an account? "}
-          <button
-            type="button"
-            className="font-medium text-accent hover:underline"
-            onClick={() => {
-              setMode(mode === "login" ? "signup" : "login");
-              setError(null);
-            }}
-          >
-            {mode === "login" ? "Sign up" : "Log in"}
-          </button>
-        </p>
+        {mode === "login" && !signupsOpen ? (
+          <p className="mt-5 text-center text-sm text-muted">New sign-ups are currently closed.</p>
+        ) : (
+          <p className="mt-5 text-center text-sm text-muted">
+            {mode === "login" ? "No account yet? " : "Already have an account? "}
+            <button
+              type="button"
+              className="font-medium text-accent hover:underline"
+              onClick={() => {
+                setMode(mode === "login" ? "signup" : "login");
+                setError(null);
+              }}
+            >
+              {mode === "login" ? "Sign up" : "Log in"}
+            </button>
+          </p>
+        )}
       </div>
     </div>
   );

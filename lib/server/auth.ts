@@ -9,6 +9,8 @@ import { ObjectId } from "mongodb";
 import { connection } from "next/server";
 import { collections, DatabaseNotConfigured, type UserDoc } from "./mongo";
 import { BadRequest } from "./validate";
+import { rateLimit, RateLimited } from "./ratelimit";
+import { EncryptionNotConfigured } from "./crypto";
 import type { User } from "@/lib/types";
 
 const COOKIE = "aichatty_session";
@@ -41,8 +43,20 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("base64url");
 
+/** Emails listed in ADMIN_EMAILS (comma-separated) are always admins. */
+export function adminEmails(): string[] {
+  return (process.env.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isAdmin(doc: UserDoc): boolean {
+  return doc.role === "admin" || adminEmails().includes(doc.email);
+}
+
 export function toUser(doc: UserDoc): User {
-  return { id: doc._id.toHexString(), email: doc.email, name: doc.name };
+  return { id: doc._id.toHexString(), email: doc.email, name: doc.name, isAdmin: isAdmin(doc) };
 }
 
 function isHttps(req: Request): boolean {
@@ -122,9 +136,35 @@ export async function withUser(req: Request, handler: (user: UserDoc) => Promise
   }
 }
 
+export class Forbidden extends Error {}
+
+/** Like withUser, but only for admins (403 otherwise). */
+export async function withAdmin(req: Request, handler: (user: UserDoc) => Promise<Response>): Promise<Response> {
+  return withUser(req, async (user) => {
+    if (!isAdmin(user)) throw new Forbidden("Only admins can do this");
+    return handler(user);
+  });
+}
+
+/** Per-user limits for expensive endpoints (model calls). Admins are exempt. */
+export async function limitUser(user: UserDoc, action: string, perMinute: number, perDay: number) {
+  if (isAdmin(user)) return;
+  const key = `${action}:${user._id.toHexString()}`;
+  await rateLimit(key, perMinute, 60, `${action} requests`);
+  await rateLimit(key, perDay, 86_400, `${action} requests today`);
+}
+
 export function errorResponse(err: unknown): Response {
   if (err instanceof BadRequest) return Response.json({ error: err.message }, { status: 400 });
+  if (err instanceof Forbidden) return Response.json({ error: err.message || "Forbidden" }, { status: 403 });
   if (err instanceof NotFound) return Response.json({ error: err.message || "Not found" }, { status: 404 });
+  if (err instanceof RateLimited) {
+    return Response.json(
+      { error: err.message },
+      { status: 429, headers: { "Retry-After": String(err.retryAfterSeconds) } },
+    );
+  }
+  if (err instanceof EncryptionNotConfigured) return Response.json({ error: err.message }, { status: 503 });
   if (err instanceof DatabaseNotConfigured) return Response.json({ error: err.message }, { status: 503 });
   if (err instanceof Error && /ServerSelection|ECONNREFUSED|querySrv|Authentication failed|bad auth/i.test(`${err.name} ${err.message}`)) {
     console.error("[db]", err);

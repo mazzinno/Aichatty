@@ -2,6 +2,7 @@
 
 import { collections } from "@/lib/server/mongo";
 import { errorResponse, hashPassword, startSession, toUser, verifyPassword } from "@/lib/server/auth";
+import { clientIp, rateLimit } from "@/lib/server/ratelimit";
 import { readJson } from "@/lib/server/validate";
 
 // Compared against when the email doesn't exist, so the response time doesn't
@@ -13,6 +14,10 @@ export async function POST(req: Request) {
     const body = await readJson(req);
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
+
+    // Slow down password guessing: per network and per account.
+    await rateLimit(`login-ip:${clientIp(req)}`, 30, 900, "login attempts");
+    if (email) await rateLimit(`login:${email}`, 10, 900, "login attempts for this account");
 
     const { users } = await collections();
     const user = email ? await users.findOne({ email }) : null;

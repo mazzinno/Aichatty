@@ -100,6 +100,7 @@ async function listLmStudioModels(provider: Provider, showUnloaded: boolean): Pr
 
 export async function listModels(provider: Provider): Promise<ModelInfo[]> {
   if (provider.mock) return [{ id: "mock-echo", vision: true }];
+  if (provider.configError) throw new UpstreamError(provider.configError);
 
   let models: ModelInfo[] | null = null;
   if (provider.lmStudio) models = await listLmStudioModels(provider, provider.lmStudio.showUnloaded);
@@ -115,6 +116,7 @@ export async function listModels(provider: Provider): Promise<ModelInfo[]> {
 
 /** POST /chat/completions, aborting if no response headers arrive in time. */
 async function post(provider: Provider, body: object, signal: AbortSignal): Promise<Response> {
+  if (provider.configError) throw new UpstreamError(provider.configError);
   const timeout = AbortSignal.timeout(provider.firstByteTimeoutMs);
   let res: Response;
   try {

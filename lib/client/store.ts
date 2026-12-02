@@ -5,7 +5,15 @@
 // re-fetches from the server so the screen never shows data that wasn't saved.
 
 import useSWR, { mutate } from "swr";
-import type { Attachment, Conversation, StoredMessage, User } from "@/lib/types";
+import type {
+  AdminSettings,
+  Attachment,
+  Conversation,
+  ProviderInput,
+  ProviderTestResult,
+  StoredMessage,
+  User,
+} from "@/lib/types";
 
 export class ApiError extends Error {
   constructor(
@@ -186,4 +194,41 @@ export async function deleteMessage(conversationId: string, messageId: string) {
     await mutate(messagesKey(conversationId));
     throw err;
   }
+}
+
+// ---------- public auth config ----------
+
+export function useAuthConfig() {
+  return useSWR<{ allowSignups: boolean }>("/api/auth/config", fetcher);
+}
+
+// ---------- admin settings ----------
+
+const ADMIN_SETTINGS = "/api/admin/settings";
+
+export function useAdminSettings(enabled: boolean) {
+  return useSWR<AdminSettings>(enabled ? ADMIN_SETTINGS : null, fetcher);
+}
+
+export async function setAllowSignups(allowSignups: boolean) {
+  const settings = await api<AdminSettings>(ADMIN_SETTINGS, { method: "PATCH", body: JSON.stringify({ allowSignups }) });
+  await mutate(ADMIN_SETTINGS, settings, { revalidate: false });
+}
+
+/** Create (id = null) or update a provider connection. */
+export async function saveProvider(id: string | null, input: ProviderInput) {
+  await api(id ? `/api/admin/providers/${id}` : "/api/admin/providers", {
+    method: id ? "PATCH" : "POST",
+    body: JSON.stringify(input),
+  });
+  await mutate(ADMIN_SETTINGS);
+}
+
+export async function removeProvider(id: string) {
+  await api(`/api/admin/providers/${id}`, { method: "DELETE" });
+  await mutate(ADMIN_SETTINGS);
+}
+
+export function testProvider(input: ProviderInput & { id?: string }) {
+  return api<ProviderTestResult>("/api/admin/providers/test", { method: "POST", body: JSON.stringify(input) });
 }

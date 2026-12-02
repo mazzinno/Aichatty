@@ -57,6 +57,8 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  /** Can open the Settings page (role "admin" or listed in ADMIN_EMAILS). */
+  isAdmin: boolean;
 }
 
 export interface Conversation {
@@ -108,4 +110,50 @@ export interface StoredMessage {
   error?: string;
   stopped?: boolean;
   createdAt: number;
+}
+
+// --- Admin settings ---
+
+export type ProviderType = "groq" | "lmstudio" | "ollama" | "openai";
+
+/** A provider as shown on the Settings page. API keys are never included, only a masked hint. */
+export interface ProviderSettingView {
+  id: string;
+  name: string;
+  type: ProviderType;
+  baseURL: string;
+  enabled: boolean;
+  defaultModel?: string;
+  showUnloaded?: boolean;
+  /** e.g. "gsk_••••3f2a"; undefined when no key is stored. */
+  keyHint?: string;
+  /** "env": configured with environment variables (read-only in the UI). */
+  source: "env" | "settings";
+}
+
+export interface AdminSettings {
+  allowSignups: boolean;
+  providers: ProviderSettingView[];
+  /** False when ENCRYPTION_KEY is missing: API keys can't be saved. */
+  encryptionReady: boolean;
+  /** Name of the speech-to-text backend in use, if any. */
+  transcription: string | null;
+  defaultBaseURLs: Record<ProviderType, string>;
+}
+
+/** Body for creating/updating a provider. apiKey: undefined = keep, null or "" = remove. */
+export interface ProviderInput {
+  name: string;
+  type: ProviderType;
+  baseURL: string;
+  apiKey?: string | null;
+  enabled: boolean;
+  defaultModel?: string;
+  showUnloaded?: boolean;
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  models?: string[];
+  error?: string;
 }

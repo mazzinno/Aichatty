@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, LogOut, PanelLeftClose, Pencil, Pin, PinOff, RefreshCw, Search, SquarePen, Trash, X } from "lucide-react";
+import { ChevronRight, LogOut, PanelLeftClose, Settings, Pencil, Pin, PinOff, RefreshCw, Search, SquarePen, Trash, X } from "lucide-react";
 import { deleteConversation, logout, updateConversation, useConversations } from "@/lib/client/store";
 import type { Conversation, ProviderStatus, User } from "@/lib/types";
 import { Logo } from "./Logo";
@@ -153,7 +153,7 @@ function ProviderStatusPanel({ providers, onRefresh }: { providers: ProviderStat
   );
 }
 
-function Account({ user }: { user: User }) {
+function Account({ user, onOpenSettings }: { user: User; onOpenSettings: () => void }) {
   return (
     <div className="flex items-center gap-2.5 border-t border-line px-3 py-3 text-sm">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent uppercase">
@@ -163,6 +163,11 @@ function Account({ user }: { user: User }) {
         <div className="truncate font-medium">{user.name}</div>
         <div className="truncate text-xs text-muted">{user.email}</div>
       </div>
+      {user.isAdmin && (
+        <button type="button" className="icon-btn" title="Settings" onClick={onOpenSettings}>
+          <Settings size={16} />
+        </button>
+      )}
       <button type="button" className="icon-btn" title="Log out" onClick={() => logout()}>
         <LogOut size={16} />
       </button>
@@ -181,8 +186,10 @@ export function Sidebar({
   onClose,
   collapsed,
   onCollapse,
+  onOpenSettings,
 }: {
   user: User;
+  onOpenSettings: () => void;
   activeId: string | null;
   onSelect: (id: string | null) => void;
   onNew: () => void;
@@ -267,7 +274,7 @@ export function Sidebar({
         </nav>
 
         <ProviderStatusPanel providers={providers} onRefresh={onRefreshProviders} />
-        <Account user={user} />
+        <Account user={user} onOpenSettings={onOpenSettings} />
       </aside>
     </>
   );
