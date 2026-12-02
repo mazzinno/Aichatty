@@ -1,0 +1,151 @@
+@import "tailwindcss";
+@import "highlight.js/styles/github-dark.css";
+
+/* ---------- Design tokens ----------
+   Warm neutrals with a terracotta accent. Every component uses these through
+   Tailwind classes (bg-canvas, text-muted, border-line, bg-accent, …), so a
+   new theme means changing only the values below. */
+:root {
+  --canvas: #faf9f5; /* page background */
+  --sidebar: #f3f1ea;
+  --surface: #ffffff; /* cards, composer */
+  --raised: #eeebe3; /* hover, user bubble, active item */
+  --line: #e4e0d5; /* borders */
+  --fg: #22211e;
+  --muted: #77736a;
+  --accent: #c6613f;
+  --accent-hover: #b2532f;
+  --accent-fg: #ffffff;
+  --accent-soft: #f6e6de;
+  --danger: #b93a26;
+  --danger-soft: #fbeae6;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #1d1c1a;
+    --sidebar: #171614;
+    --surface: #282724;
+    --raised: #32302c;
+    --line: #3b3935;
+    --fg: #ece9e2;
+    --muted: #a09b90;
+    --accent: #d97a54;
+    --accent-hover: #e58d69;
+    --accent-fg: #1d1c1a;
+    --accent-soft: #3a2a23;
+    --danger: #f08a74;
+    --danger-soft: #3b2420;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-serif: var(--font-serif-display), Georgia, serif;
+}
+
+body {
+  @apply bg-canvas font-sans text-fg;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/* Thin, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+@layer components {
+  .icon-btn {
+    @apply inline-flex items-center justify-center rounded-lg p-1.5 text-muted transition-colors hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent;
+  }
+  .send-btn {
+    @apply flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted;
+  }
+  .soft-btn {
+    @apply inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-fg transition-colors hover:bg-raised;
+  }
+}
+
+/* ---------- Rendered model output ---------- */
+.markdown {
+  @apply leading-7 break-words;
+}
+.markdown > * + * {
+  @apply mt-4;
+}
+.markdown h1 { @apply mt-6 text-2xl font-semibold; }
+.markdown h2 { @apply mt-6 text-xl font-semibold; }
+.markdown h3 { @apply mt-5 text-lg font-semibold; }
+.markdown ul { @apply list-disc pl-6 marker:text-muted; }
+.markdown ol { @apply list-decimal pl-6 marker:text-muted; }
+.markdown li + li { @apply mt-1.5; }
+.markdown li > ul,
+.markdown li > ol { @apply mt-1.5; }
+.markdown a { @apply text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent; }
+.markdown strong { @apply font-semibold; }
+.markdown blockquote { @apply border-l-2 border-accent/60 pl-4 text-muted; }
+.markdown hr { @apply border-line; }
+.markdown table { @apply block w-full overflow-x-auto border-collapse text-sm; }
+.markdown th,
+.markdown td { @apply border border-line px-3 py-1.5 text-left; }
+.markdown th { @apply bg-raised font-semibold; }
+.markdown :not(pre) > code {
+  @apply rounded-md bg-raised px-1.5 py-0.5 font-mono text-[0.85em];
+}
+
+.code-block {
+  @apply overflow-hidden rounded-xl border border-black/10 bg-[#161514] text-sm dark:border-white/10;
+}
+.code-block-bar {
+  @apply flex items-center justify-between bg-[#22211f] px-4 py-1.5 text-xs text-[#b5b0a5];
+}
+.code-block pre {
+  @apply overflow-x-auto p-4 font-mono leading-6;
+}
+.code-block pre code.hljs {
+  @apply bg-transparent p-0;
+}
+
+/* ---------- "Waiting for the model" dots ---------- */
+.typing-dots {
+  @apply inline-flex gap-1;
+}
+.typing-dots span {
+  @apply size-1.5 rounded-full bg-accent;
+  animation: typing 1.2s infinite ease-in-out;
+}
+.typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* Gentle entrance for new messages */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-rise {
+  animation: rise 0.25s ease-out both;
+}
