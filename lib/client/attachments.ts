@@ -131,10 +131,6 @@ function safeName(name: string): string {
   return name.replace(/["\n\r<>]/g, "_");
 }
 
-/** Heuristic: does this model name look like it accepts images? */
-export function looksLikeVisionModel(model: string): boolean {
-  return /(^|[-_/.])(vl|vision|llava|bakllava|pixtral|moondream|minicpm-v|llama-4|gemma-3|qwen2\.5-omni|gpt-4o|mistral-small-3)/i.test(model);
-}
 
 /**
  * What the model sees for a user message. Documents and transcripts are

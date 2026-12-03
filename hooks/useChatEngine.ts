@@ -24,14 +24,18 @@ export interface LiveReply {
   error?: string;
 }
 
-function buildHistory(systemPrompt: string, stored: StoredMessage[]): ChatMessage[] {
+function buildHistory(systemPrompt: string, stored: StoredMessage[], vision: boolean): ChatMessage[] {
   const out: ChatMessage[] = [];
   if (systemPrompt.trim()) out.push({ role: "system", content: systemPrompt.trim() });
 
   // Only the most recent message with images re-sends them; earlier images
   // become a one-line note. Images cost many tokens and small models have
-  // small context windows.
-  const lastWithImages = stored.findLast((m) => m.attachments?.some((a) => a.kind === "image"));
+  // small context windows. Text-only models get only the notes: providers
+  // reject any image in the request (e.g. Groq: "content must be a string"),
+  // which would otherwise break every later message in the chat.
+  const lastWithImages = vision
+    ? stored.findLast((m) => m.attachments?.some((a) => a.kind === "image"))
+    : undefined;
 
   for (const m of stored) {
     const content =
@@ -58,7 +62,8 @@ export function useChatEngine() {
   const abortRef = useRef<AbortController | null>(null);
   const streaming = live !== null && !live.done;
 
-  const generate = useCallback(async (conversationId: string) => {
+  /** `vision`: whether the conversation's model accepts images. */
+  const generate = useCallback(async (conversationId: string, { vision }: { vision: boolean }) => {
     if (abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -67,7 +72,7 @@ export function useChatEngine() {
     let conv, history;
     try {
       conv = await getConversation(conversationId);
-      history = buildHistory(conv.systemPrompt, await fetchMessages(conversationId));
+      history = buildHistory(conv.systemPrompt, await fetchMessages(conversationId), vision);
     } catch (err) {
       abortRef.current = null;
       throw err;

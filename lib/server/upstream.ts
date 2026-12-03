@@ -4,6 +4,7 @@
 import type { ChatMessage, ModelInfo, StreamEvent } from "@/lib/types";
 import type { Provider, Transcriber } from "./providers";
 import { mockComplete, mockStream } from "./mock";
+import { looksLikeVisionModel } from "@/lib/models";
 
 export class UpstreamError extends Error {}
 
@@ -109,7 +110,7 @@ export async function listModels(provider: Provider): Promise<ModelInfo[]> {
     models = (json.data ?? [])
       .map((m) => m.id)
       .filter((id): id is string => typeof id === "string" && !provider.hideModel(id))
-      .map((id) => ({ id }));
+      .map((id) => ({ id, vision: looksLikeVisionModel(id) }));
   }
   return models.sort((a, b) => a.id.localeCompare(b.id));
 }

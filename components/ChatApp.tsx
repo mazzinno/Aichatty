@@ -33,6 +33,7 @@ import { newId } from "@/lib/client/ids";
 import { fetchProviders } from "@/lib/client/api";
 import { titleFromText } from "@/lib/client/think";
 import { describeForTitle } from "@/lib/client/attachments";
+import { looksLikeVisionModel } from "@/lib/models";
 import type { Attachment, ModelInfo, ModelsResponse, ProviderStatus, User } from "@/lib/types";
 
 const LAST_CHOICE_KEY = "aichatty:last-model";
@@ -184,6 +185,8 @@ export function ChatApp({ user }: { user: User }) {
     ? { provider: conversation.provider, model: conversation.model }
     : draftChoice;
   const systemPrompt = conversation ? conversation.systemPrompt : draftSystem;
+  // Can the selected model see images? The provider's flag when known, else a guess from the name.
+  const modelVision = choice ? (findModel(providers, choice)?.vision ?? looksLikeVisionModel(choice.model)) : false;
 
   // Which conversation (if any) has a reply in progress, from the moment Send
   // is pressed until the answer has finished streaming.
@@ -278,7 +281,7 @@ export function ChatApp({ user }: { user: User }) {
       } finally {
         setSendingTo(null); // the engine marks itself busy in the same render
       }
-      await engine.generate(id);
+      await engine.generate(id, { vision: modelVision });
     });
 
   /** Replace the last assistant reply (or answer a dangling user message). */
@@ -292,7 +295,7 @@ export function ChatApp({ user }: { user: User }) {
       } finally {
         setSendingTo(null);
       }
-      await engine.generate(activeId);
+      await engine.generate(activeId, { vision: modelVision });
     });
 
   const disabledReason = busyElsewhere
@@ -311,7 +314,7 @@ export function ChatApp({ user }: { user: User }) {
     providers,
     choice,
     onChooseModel: chooseModel,
-    modelVision: findModel(providers, choice)?.vision,
+    modelVision,
     canTranscribe,
     ref: composerRef,
   };

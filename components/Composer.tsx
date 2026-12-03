@@ -3,7 +3,7 @@
 import { useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { ArrowUp, AudioLines, FileText, LoaderCircle, Mic, Plus, Square, TriangleExclamationPoint, X } from "lucide-react";
 import type { Attachment, ProviderStatus } from "@/lib/types";
-import { classify, estimateTokens, formatBytes, LIMITS, looksLikeVisionModel, processFile } from "@/lib/client/attachments";
+import { classify, estimateTokens, formatBytes, LIMITS, processFile } from "@/lib/client/attachments";
 import { transcribeAudio } from "@/lib/client/api";
 import { useRecorder } from "@/hooks/useRecorder";
 import { ModelPicker, type ModelChoice } from "./ModelPicker";
@@ -93,8 +93,8 @@ export function Composer({
   providers: ProviderStatus[] | null;
   choice: ModelChoice | null;
   onChooseModel: (choice: ModelChoice) => void;
-  /** Whether the provider says the model accepts images (undefined = unknown). */
-  modelVision?: boolean;
+  /** Whether the selected model can see images. */
+  modelVision: boolean;
   canTranscribe: boolean;
   /** "hero": centred on a new chat. "dock": pinned to the bottom of a conversation. */
   variant?: "hero" | "dock";
@@ -167,19 +167,21 @@ export function Composer({
 
   const ready = pending.filter((p) => p.status === "ready" && p.attachment).map((p) => p.attachment!);
   const processing = pending.some((p) => p.status === "processing");
-  const canSend =
-    (text.trim().length > 0 || ready.length > 0) && !processing && !busy && !disabledReason && !recorder.recording;
-  // Trust the provider's own capability flag when it gives one (LM Studio
-  // does); otherwise fall back to guessing from the model name.
+  // Images only go to models that can see them: providers reject the whole
+  // request otherwise. Offer a one-click switch to a vision model instead.
   const hasImages = ready.some((a) => a.kind === "image");
-  const imageWarning =
-    !model || !hasImages || modelVision === true
-      ? null
-      : modelVision === false
-        ? `"${model}" can't read images. Choose a vision model to ask about them.`
-        : !looksLikeVisionModel(model)
-          ? `"${model}" may not accept images. Pick a vision model (e.g. one with "VL" in its name) if you get an error.`
-          : null;
+  const imageBlocked = hasImages && !!model && !modelVision;
+  const visionModels: ModelChoice[] =
+    providers?.flatMap((p) =>
+      p.online ? p.models.filter((m) => m.vision).map((m) => ({ provider: p.id, model: m.id })) : [],
+    ) ?? [];
+  const canSend =
+    (text.trim().length > 0 || ready.length > 0) &&
+    !processing &&
+    !busy &&
+    !disabledReason &&
+    !recorder.recording &&
+    !imageBlocked;
 
   const submit = () => {
     if (!canSend) return;
@@ -200,11 +202,36 @@ export function Composer({
 
   return (
     <div className={hero ? "w-full" : "mx-auto w-full max-w-3xl px-4 pb-3"}>
-      {(imageWarning || micError) && (
+      {micError && (
         <p className="mb-2 flex items-start gap-1.5 px-1 text-xs text-amber-700 dark:text-amber-400">
           <TriangleExclamationPoint size={14} className="mt-px shrink-0" />
-          {micError ?? imageWarning}
+          {micError}
         </p>
+      )}
+      {imageBlocked && (
+        <div className="mb-2 rounded-2xl border border-amber-300/60 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">
+          <p className="flex items-start gap-1.5">
+            <TriangleExclamationPoint size={15} className="mt-0.5 shrink-0" />
+            <span>
+              <span className="font-medium">{model}</span> can&apos;t see images.{" "}
+              {visionModels.length > 0 ? "Switch to a model that can:" : "No vision model is available right now. Remove the image to send."}
+            </span>
+          </p>
+          {visionModels.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5 pl-5">
+              {visionModels.map((c) => (
+                <button
+                  key={`${c.provider}:${c.model}`}
+                  type="button"
+                  onClick={() => onChooseModel(c)}
+                  className="rounded-full border border-amber-400/60 bg-white/60 px-2.5 py-1 text-xs font-medium hover:bg-white dark:bg-black/20 dark:hover:bg-black/40"
+                >
+                  {c.model}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="rounded-3xl border border-line bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(0_0_0/0.18)] transition focus-within:border-accent/50 focus-within:shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-12px_rgb(0_0_0/0.24)]">
