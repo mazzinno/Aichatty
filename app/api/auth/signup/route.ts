@@ -1,12 +1,13 @@
 // POST /api/auth/signup — { email, password, name? } → creates the account and logs in.
 //
-// - The very first account, and any email in ADMIN_EMAILS, becomes an admin.
+// - Emails in ADMIN_EMAILS become admins. If ADMIN_EMAILS is empty, the very
+//   first account does instead.
 // - When an admin turns sign-ups off in Settings, only those can still register.
 // - At most 5 sign-ups per hour from one IP address (SIGNUP_LIMIT_PER_HOUR).
 
 import { ObjectId } from "mongodb";
 import { collections, type UserDoc } from "@/lib/server/mongo";
-import { adminEmails, errorResponse, Forbidden, hashPassword, startSession, toUser } from "@/lib/server/auth";
+import { adminEmails, errorResponse, Forbidden, hashPassword, PRIVATE_MESSAGE, startSession, toUser } from "@/lib/server/auth";
 import { clientIp, LIMITS, rateLimit } from "@/lib/server/ratelimit";
 import { getSettings } from "@/lib/server/settings";
 import { BadRequest, readJson } from "@/lib/server/validate";
@@ -24,9 +25,13 @@ export async function POST(req: Request) {
     if (password.length > 200) throw new BadRequest("Password is too long");
 
     const { users } = await collections();
-    const isFirstUser = (await users.estimatedDocumentCount()) === 0;
+    // With ADMIN_EMAILS set, only those emails can be admins. Without it, the
+    // first account becomes admin (handy for a fresh local install).
+    const isFirstUser = adminEmails().length === 0 && (await users.estimatedDocumentCount()) === 0;
     const isEnvAdmin = adminEmails().includes(email);
-    if (!isFirstUser && !isEnvAdmin && !(await getSettings()).allowSignups) {
+    const settings = await getSettings();
+    if (!isFirstUser && !isEnvAdmin && settings.adminsOnly) throw new Forbidden(PRIVATE_MESSAGE);
+    if (!isFirstUser && !isEnvAdmin && !settings.allowSignups) {
       throw new Forbidden("Sign-ups are closed. Ask the admin for an account.");
     }
     await rateLimit(`signup:${clientIp(req)}`, LIMITS.signupsPerHour(), 3600, "sign-ups from this network");

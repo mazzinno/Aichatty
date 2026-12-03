@@ -52,15 +52,17 @@ Collections are created automatically on first use: `users`, `sessions`, `conver
 Admins see a ⚙ button next to their name in the sidebar. The Settings page lets them, with **no redeploy**:
 
 - **Add, edit, test or disable providers** (Groq, LM Studio, Ollama, or any OpenAI-compatible server). "Test connection" lists the models a server offers before you save it. New providers appear in everyone's model picker within about two minutes, or immediately after a refresh.
-- **Turn sign-ups off.** Existing users can still log in, and emails in `ADMIN_EMAILS` can still register.
+- **Private mode:** only admins can log in or use the app. Everyone else is logged out, including sessions that are already open, and can't sign up. Useful when the app is just for you and your own API keys.
+- **Turn sign-ups off** (when not in private mode). Existing users can still log in, and emails in `ADMIN_EMAILS` can still register.
 
 API keys entered in Settings are encrypted (AES-256-GCM) before they're stored and are never sent back to the browser; the page only shows a hint like `gsk_••••3f2a`. Providers set with environment variables are shown read-only.
 
-Who is an admin: the **first account** created in a database, plus any email in `ADMIN_EMAILS`.
+Who is an admin: every email in `ADMIN_EMAILS`. If `ADMIN_EMAILS` is empty, the **first account** created in the database becomes admin instead. That's convenient locally, but on a public deployment always set `ADMIN_EMAILS`.
 
 ```env
 ADMIN_EMAILS=you@example.com                # comma-separated
 ENCRYPTION_KEY=<32+ random characters>      # needed to save API keys in Settings; keep it stable
+PRIVATE_MODE=1                              # optional: private mode always on (the Settings switch is locked)
 ```
 
 Generate a key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. If `ENCRYPTION_KEY` changes, keys saved in Settings can't be decrypted and must be re-entered (the app says so).

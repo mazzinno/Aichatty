@@ -7,8 +7,11 @@ import { getSettings } from "@/lib/server/settings";
 export async function GET() {
   await connection();
   try {
-    const { allowSignups } = await getSettings();
-    return Response.json({ allowSignups }, { headers: { "Cache-Control": "no-store" } });
+    const { allowSignups, adminsOnly } = await getSettings();
+    return Response.json(
+      { allowSignups: allowSignups && !adminsOnly, private: adminsOnly === true },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err) {
     return errorResponse(err);
   }

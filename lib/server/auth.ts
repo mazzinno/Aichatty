@@ -11,9 +11,11 @@ import { collections, DatabaseNotConfigured, type UserDoc } from "./mongo";
 import { BadRequest } from "./validate";
 import { rateLimit, RateLimited } from "./ratelimit";
 import { EncryptionNotConfigured } from "./crypto";
+import { getSettings } from "./settings";
 import type { User } from "@/lib/types";
 
 const COOKIE = "aichatty_session";
+export const PRIVATE_MESSAGE = "This app is private: only its owner can log in.";
 const SESSION_DAYS = 30;
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
@@ -130,6 +132,14 @@ export async function withUser(req: Request, handler: (user: UserDoc) => Promise
   try {
     const user = await currentUser(req);
     if (!user) return Response.json({ error: "Not logged in" }, { status: 401 });
+    // Private mode: anyone who isn't an admin is treated as logged out, even
+    // with a session that was opened before private mode was switched on.
+    if (!isAdmin(user) && (await getSettings()).adminsOnly) {
+      return Response.json(
+        { error: PRIVATE_MESSAGE },
+        { status: 401, headers: { "Set-Cookie": await endSession(req) } },
+      );
+    }
     return await handler(user);
   } catch (err) {
     return errorResponse(err);

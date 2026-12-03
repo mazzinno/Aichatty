@@ -132,6 +132,10 @@ export interface ProviderSettingView {
 }
 
 export interface AdminSettings {
+  /** Private mode: only admins can log in or use the app. */
+  adminsOnly: boolean;
+  /** PRIVATE_MODE is set in the environment, so private mode can't be switched off here. */
+  privateModeLocked: boolean;
   allowSignups: boolean;
   providers: ProviderSettingView[];
   /** False when ENCRYPTION_KEY is missing: API keys can't be saved. */

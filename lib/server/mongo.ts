@@ -40,6 +40,8 @@ export interface ProviderConfig {
 export interface SettingsDoc {
   _id: "app";
   allowSignups: boolean;
+  /** Private mode: only admins can log in or use the app. */
+  adminsOnly?: boolean;
   providers: ProviderConfig[];
 }
 

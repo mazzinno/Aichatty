@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { CircleCheck, CircleExclamationPoint, LoaderCircle, Pencil, Plus, Trash, TriangleExclamationPoint, X } from "lucide-react";
-import { removeProvider, saveProvider, setAllowSignups, testProvider, useAdminSettings } from "@/lib/client/store";
+import { removeProvider, saveProvider, setAllowSignups, setPrivateMode, testProvider, useAdminSettings } from "@/lib/client/store";
 import type { AdminSettings, ProviderInput, ProviderSettingView, ProviderTestResult, ProviderType } from "@/lib/types";
 
 const TYPE_LABELS: Record<ProviderType, string> = {
@@ -12,15 +12,26 @@ const TYPE_LABELS: Record<ProviderType, string> = {
   openai: "OpenAI-compatible",
 };
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Switch({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${checked ? "bg-accent" : "bg-raised ring-1 ring-line"}`}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed ${checked ? "bg-accent" : "bg-raised ring-1 ring-line"}`}
     >
       <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5.5" : "translate-x-0.5"}`} />
     </button>
@@ -306,14 +317,44 @@ export function SettingsPanel({ onClose, onChanged }: { onClose: () => void; onC
               <Section title="Access">
                 <div className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-3">
                   <div>
+                    <div className="text-sm font-medium">Private mode</div>
+                    <div className="text-xs text-muted">
+                      {settings.privateModeLocked
+                        ? "Always on: PRIVATE_MODE is set in the server's environment."
+                        : "Only admins can log in or use the app. Everyone else is logged out, including open sessions, and can't sign up. Your API keys and models stay yours alone."}
+                    </div>
+                  </div>
+                  <Switch
+                    label="Private mode"
+                    checked={settings.adminsOnly}
+                    disabled={settings.privateModeLocked}
+                    onChange={async (v) => {
+                      setSignupError(null);
+                      mutate({ ...settings, adminsOnly: v }, { revalidate: false });
+                      await setPrivateMode(v).catch((err: Error) => {
+                        setSignupError(err.message);
+                        mutate();
+                      });
+                    }}
+                  />
+                </div>
+                <div
+                  className={`flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-3 ${
+                    settings.adminsOnly ? "opacity-50" : ""
+                  }`}
+                >
+                  <div>
                     <div className="text-sm font-medium">Allow new sign-ups</div>
                     <div className="text-xs text-muted">
-                      When off, only admins (ADMIN_EMAILS) can create accounts. Existing users can still log in.
+                      {settings.adminsOnly
+                        ? "Not available in private mode."
+                        : "When off, only admins (ADMIN_EMAILS) can create accounts. Existing users can still log in."}
                     </div>
                   </div>
                   <Switch
                     label="Allow new sign-ups"
-                    checked={settings.allowSignups}
+                    checked={settings.allowSignups && !settings.adminsOnly}
+                    disabled={settings.adminsOnly}
                     onChange={async (v) => {
                       setSignupError(null);
                       mutate({ ...settings, allowSignups: v }, { revalidate: false });

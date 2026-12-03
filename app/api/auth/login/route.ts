@@ -1,7 +1,8 @@
 // POST /api/auth/login — { email, password } → sets the session cookie.
 
 import { collections } from "@/lib/server/mongo";
-import { errorResponse, hashPassword, startSession, toUser, verifyPassword } from "@/lib/server/auth";
+import { errorResponse, hashPassword, isAdmin, PRIVATE_MESSAGE, startSession, toUser, verifyPassword } from "@/lib/server/auth";
+import { getSettings } from "@/lib/server/settings";
 import { clientIp, rateLimit } from "@/lib/server/ratelimit";
 import { readJson } from "@/lib/server/validate";
 
@@ -24,6 +25,9 @@ export async function POST(req: Request) {
     dummyHash ??= hashPassword("not-a-real-password");
     const ok = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
     if (!user || !ok) return Response.json({ error: "Wrong email or password" }, { status: 401 });
+    if (!isAdmin(user) && (await getSettings()).adminsOnly) {
+      return Response.json({ error: PRIVATE_MESSAGE }, { status: 403 });
+    }
 
     const cookie = await startSession(req, user._id);
     return Response.json({ user: toUser(user) }, { headers: { "Set-Cookie": cookie } });

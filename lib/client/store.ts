@@ -41,6 +41,9 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // not JSON
     }
+    // Session ended (expired, logged out elsewhere, or private mode switched
+    // on): re-check who we are so the app falls back to the login screen.
+    if (res.status === 401 && !url.startsWith("/api/auth/")) void mutate("/api/auth/me");
     throw new ApiError(message, res.status);
   }
   return res.json();
@@ -199,7 +202,7 @@ export async function deleteMessage(conversationId: string, messageId: string) {
 // ---------- public auth config ----------
 
 export function useAuthConfig() {
-  return useSWR<{ allowSignups: boolean }>("/api/auth/config", fetcher);
+  return useSWR<{ allowSignups: boolean; private: boolean }>("/api/auth/config", fetcher);
 }
 
 // ---------- admin settings ----------
@@ -231,4 +234,9 @@ export async function removeProvider(id: string) {
 
 export function testProvider(input: ProviderInput & { id?: string }) {
   return api<ProviderTestResult>("/api/admin/providers/test", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function setPrivateMode(adminsOnly: boolean) {
+  const settings = await api<AdminSettings>(ADMIN_SETTINGS, { method: "PATCH", body: JSON.stringify({ adminsOnly }) });
+  await mutate(ADMIN_SETTINGS, settings, { revalidate: false });
 }
