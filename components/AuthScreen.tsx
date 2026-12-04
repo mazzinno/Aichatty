@@ -7,7 +7,7 @@ import { Logo } from "./Logo";
 
 export function AuthScreen() {
   // Hide "Sign up" when an admin has closed sign-ups (the server enforces it too).
-  const authConfig = useAuthConfig().data;
+  const { data: authConfig, isLoading: configLoading } = useAuthConfig();
   const signupsOpen = authConfig?.allowSignups !== false;
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
@@ -95,7 +95,12 @@ export function AuthScreen() {
           </button>
         </form>
 
-        {mode === "login" && !signupsOpen ? (
+        {configLoading ? (
+          // Placeholder until we know whether sign-ups are open, so the footer doesn't flicker.
+          <div className="mt-5 flex h-5 items-center justify-center" aria-hidden>
+            <div className="h-3.5 w-48 animate-pulse rounded-full bg-line" />
+          </div>
+        ) : mode === "login" && !signupsOpen ? (
           <p className="mt-5 text-center text-sm text-muted">
             {authConfig?.private ? "This is a private app: only its owner can log in." : "New sign-ups are currently closed."}
           </p>

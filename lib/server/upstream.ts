@@ -34,6 +34,19 @@ function describeFetchError(provider: { name: string }, err: unknown): string {
   return `${provider.name}: unknown error`;
 }
 
+function cutOffMessage(provider: { name: string }): string {
+  return `${provider.name} closed the connection before the reply finished. The model server may have crashed or restarted, or the network link to it dropped. The text so far is kept.`;
+}
+
+/** A reply that broke off mid-stream (Node reports a dropped connection as "terminated"). */
+function describeStreamError(provider: { name: string }, err: unknown): string {
+  const cause = (err as { cause?: { code?: string } })?.cause;
+  if (err instanceof Error && (err.message === "terminated" || cause?.code === "UND_ERR_SOCKET")) {
+    return cutOffMessage(provider);
+  }
+  return `${provider.name}: the reply stream broke off (${err instanceof Error ? err.message : "unknown error"}). The text so far is kept.`;
+}
+
 async function errorFromResponse(provider: { name: string }, res: Response): Promise<UpstreamError> {
   const text = await res.text().catch(() => "");
   let detail = text.slice(0, 300);
@@ -118,21 +131,28 @@ export async function listModels(provider: Provider): Promise<ModelInfo[]> {
 /** POST /chat/completions, aborting if no response headers arrive in time. */
 async function post(provider: Provider, body: object, signal: AbortSignal): Promise<Response> {
   if (provider.configError) throw new UpstreamError(provider.configError);
-  const timeout = AbortSignal.timeout(provider.firstByteTimeoutMs);
+  // The timeout only covers the wait for response headers. It must not be an
+  // AbortSignal.timeout() passed to fetch: that keeps running while the body
+  // streams and would cut off any reply that takes longer to generate.
+  const timeout = new AbortController();
+  const timer = setTimeout(
+    () => timeout.abort(new DOMException("The operation timed out.", "TimeoutError")),
+    provider.firstByteTimeoutMs,
+  );
   let res: Response;
   try {
     res = await fetch(`${provider.baseURL}/chat/completions`, {
       method: "POST",
       headers: { ...provider.headers, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      // The timeout only matters until headers arrive; after that the stream
-      // is governed by the client's signal alone.
-      signal: AbortSignal.any([signal, timeout]),
+      signal: AbortSignal.any([signal, timeout.signal]),
       cache: "no-store",
     });
   } catch (err) {
     if (signal.aborted) throw err;
     throw new UpstreamError(describeFetchError(provider, err));
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) throw await errorFromResponse(provider, res);
   return res;
@@ -179,7 +199,14 @@ export async function* streamCompletion(
 
   try {
     while (true) {
-      const { value, done } = await reader.read();
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (err) {
+        if (signal.aborted) throw err;
+        throw new UpstreamError(describeStreamError(provider, err));
+      }
+      const { value, done } = chunk;
       if (done) break;
       buffer += value;
 
@@ -219,7 +246,13 @@ export async function* streamCompletion(
     reader.cancel().catch(() => {});
   }
 
-  // Some servers close the stream without sending [DONE].
+  // Some servers close the stream without sending [DONE], but every finished
+  // reply carries a finish_reason. With neither, the stream was cut off.
+  if (!finishReason) {
+    throw new UpstreamError(
+      cutOffMessage(provider),
+    );
+  }
   yield { type: "done", completionTokens, finishReason };
 }
 
